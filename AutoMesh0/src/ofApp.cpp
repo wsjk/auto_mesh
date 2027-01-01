@@ -182,6 +182,7 @@ void ofApp::setup() {
     fftArrayClear();
     
     cameraSetup(640,480);
+    openAudioSource();
 }
 
 //--------------------------------------------------------------
@@ -194,9 +195,10 @@ void ofApp::update() {
     midibiz();
     p_lockUpdate();
     
-    x_noise_image=perlin_noise(x_lfo_arg,p_lockSmoothed[4],x_noise_image);
-    y_noise_image=perlin_noise(y_lfo_arg,p_lockSmoothed[5],y_noise_image);
-    z_noise_image=perlin_noise(z_lfo_arg,p_lockSmoothed[3],z_noise_image);
+    //the shader reads these only for lfo shape 3
+    if(xLfoShape==3){perlin_noise(x_lfo_arg,p_lockSmoothed[4],x_noise_image);}
+    if(yLfoShape==3){perlin_noise(y_lfo_arg,p_lockSmoothed[5],y_noise_image);}
+    if(zLfoShape==3){perlin_noise(z_lfo_arg,p_lockSmoothed[3],z_noise_image);}
 }
 
 //--------------------------------------------------------------
@@ -391,7 +393,7 @@ void ofApp::draw() {
 
 //+---------------------------------------------------------------
 
-ofImage ofApp::perlin_noise(float theta, float resolution, ofImage noise_image){
+void ofApp::perlin_noise(float theta, float resolution, ofImage& noise_image){
     
     //float noiseScale = ofMap(mouseX, 0, ofGetWidth(), 0, 0.1);
     //float noiseVel = ofGetElapsedTimef();
@@ -400,8 +402,12 @@ ofImage ofApp::perlin_noise(float theta, float resolution, ofImage noise_image){
     ofPixels & pixels = noise_image.getPixels();
     int w = noise_image.getWidth();
     int h = noise_image.getHeight();
-    for(int y=0; y<h; y++) {
-        for(int x=0; x<w; x++) {
+    //the shader reads texture coordinates 0 to .5, plus one pixel for filtering
+    const ofTextureData& texture = noise_image.getTexture().getTextureData();
+    int used_w = std::min(w, int(texture.tex_w)/2+1);
+    int used_h = std::min(h, int(texture.tex_h)/2+1);
+    for(int y=0; y<used_h; y++) {
+        for(int x=0; x<used_w; x++) {
             int i = y * w + x;
             float noiseVelue = ofNoise(x * resolution, y * resolution, theta);
             pixels[i] = 255 * noiseVelue;
@@ -409,7 +415,6 @@ ofImage ofApp::perlin_noise(float theta, float resolution, ofImage noise_image){
     }
     
     noise_image.update();
-    return noise_image;
 }
 //--------------------------------------------------------------
 void ofApp::exit() {
@@ -1429,6 +1434,26 @@ void ofApp::keyReleased(int key) {
 }
 
 //--------------------------------------------------------------
+//ofxFft always opens audio device 1, whatever that is. this replaces it with the best one
+void ofApp::openAudioSource(){
+    ofSoundStream& stream=fft.fft.stream;
+    stream.close();
+    audioInput.start(fft.fft);
+    for(const ofSoundDevice& source:audioSources(stream.getDeviceList(),cam1.listDevices())){
+        ofSoundStreamSettings settings;
+        settings.setInDevice(source);
+        settings.setInListener(&audioInput);
+        settings.numInputChannels=std::min(source.inputChannels,2u);
+        settings.sampleRate=44100;
+        settings.bufferSize=128;
+        settings.numBuffers=2;
+        if(stream.setup(settings)){cout<<"audio source: "<<source.name<<endl; return;}
+        stream.close();
+    }
+    cout<<"audio source: none found"<<endl;
+}
+
+//--------------------------------------------------------------
 void ofApp::cameraSetup(int w, int h){
     /*omx_settings();	
      if(inputswitch==0){
@@ -1437,7 +1462,10 @@ void ofApp::cameraSetup(int w, int h){
      */
     if(inputswitch==1){
         cam1.setDesiredFrameRate(30);
-        cam1.initGrabber(w,h);
+        for(const ofVideoDevice& source:videoSources(cam1.listDevices())){
+            cam1.setDeviceID(source.id);
+            if(cam1.initGrabber(w,h)){cout<<"video source: "<<source.deviceName<<endl; break;}
+        }
     }
 }
 

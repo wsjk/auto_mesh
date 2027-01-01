@@ -14,6 +14,7 @@
 #include "ofxMidi.h"
 //#include "ofxOMXVideoGrabber.h"
 #include "ofxProcessFFT.h"
+#include "InputDevices.h"
 
 class ofApp : public ofBaseApp, public ofxMidiListener {
 	
@@ -48,7 +49,9 @@ public:
 	//fft shit
 	void fftArrayClear();
 	void fftValuesUpdate();
+    AudioInput audioInput;
     ProcessFFT fft;
+    void openAudioSource();
     
     //shader
     ofShader shaderDisplace;
@@ -73,7 +76,7 @@ public:
 	ofFbo aspect_fix_fbo;
     void allocateFbo();
     
-    ofImage perlin_noise(float theta, float resolution, ofImage noise_image);  
+    void perlin_noise(float theta, float resolution, ofImage& noise_image);  
     ofImage x_noise_image;
     ofImage y_noise_image;
     ofImage z_noise_image;
